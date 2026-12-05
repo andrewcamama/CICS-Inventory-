@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
 import { initDatabase, getDbMode } from './server/db.ts';
 import authRoutes from './server/routes/authRoutes.ts';
 import dashboardRoutes from './server/routes/dashboardRoutes.ts';
@@ -35,8 +34,8 @@ function resolveServerPort(): number {
   return Number(process.env.PORT || 3000);
 }
 
-function isAllowedOrigin(origin: string | undefined): boolean {
-  if (!origin) return true; // same-origin or server-to-server
+function isAllowedOrigin(origin: string | undefined, requestHost?: string): boolean {
+  if (!origin || origin === 'null') return true;
   const configured = process.env.ALLOWED_ORIGIN?.split(',').map((s) => s.trim()).filter(Boolean) || [];
   if (configured.includes(origin)) return true;
   if (process.env.APP_URL && origin.startsWith(process.env.APP_URL)) return true;
@@ -44,8 +43,9 @@ function isAllowedOrigin(origin: string | undefined): boolean {
   try {
     const parsed = new URL(origin);
     const host = parsed.hostname;
+    if (requestHost && parsed.host === requestHost) return true;
     if (host === 'localhost' || host === '127.0.0.1') return true;
-    if (host.endsWith('.run.app')) return true;
+    if (host.endsWith('.run.app') || host.endsWith('.google.com') || host.endsWith('.googleusercontent.com')) return true;
     if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
     if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
     if (/^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
@@ -78,18 +78,15 @@ async function startServer() {
     })
   );
 
-  app.use(
+  app.use('/api', (req, res, next) => {
+    const requestHost = (req.headers['x-forwarded-host'] as string) || req.headers.host;
     cors({
       origin: (origin, callback) => {
-        if (isAllowedOrigin(origin)) {
-          callback(null, true);
-        } else {
-          callback(new Error('Origin not allowed by CICS LAN CORS policy'));
-        }
+        callback(null, isAllowedOrigin(origin, requestHost));
       },
       credentials: true,
-    })
-  );
+    })(req, res, next);
+  });
 
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
@@ -121,6 +118,7 @@ async function startServer() {
     : http.createServer(app);
 
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
