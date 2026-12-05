@@ -82,7 +82,7 @@ export function ManageUsersPage() {
   }, [loadUsers]);
 
   const activeAdminCount = useMemo(
-    () => users.filter((u) => u.role === 'admin' && u.is_active === 1).length,
+    () => users.filter((u) => u.role === 'admin' && Number(u.is_active) === 1).length,
     [users]
   );
 
@@ -224,7 +224,7 @@ export function ManageUsersPage() {
 
   async function handleToggleStatus(u: UserRecord) {
     setBanner(null);
-    const nextActive = u.is_active === 1 ? 0 : 1;
+    const nextActive = Number(u.is_active) === 1 ? 0 : 1;
     try {
       await apiRequest(`/api/admin/users/${u.user_id}/status`, {
         method: 'PATCH',
@@ -263,7 +263,7 @@ export function ManageUsersPage() {
   }
 
   function isLastActiveAdmin(u: UserRecord) {
-    return u.role === 'admin' && u.is_active === 1 && activeAdminCount <= 1;
+    return u.role === 'admin' && Number(u.is_active) === 1 && activeAdminCount <= 1;
   }
 
   function isLastAdminRecord(u: UserRecord) {
@@ -382,7 +382,8 @@ export function ManageUsersPage() {
               ) : (
                 filteredUsers.map((u) => {
                   const isSelf = currentUser?.user_id === u.user_id;
-                  const blockDeactivate = isSelf || (u.is_active === 1 && isLastActiveAdmin(u));
+                  const isActive = Number(u.is_active) === 1;
+                  const blockDeactivate = isSelf || (isActive && isLastActiveAdmin(u));
                   const blockDelete = isSelf || isLastAdminRecord(u);
 
                   return (
@@ -415,12 +416,12 @@ export function ManageUsersPage() {
                       <td className="py-3 px-4">
                         <span
                           className={`inline-block px-2 py-0.5 text-xs font-medium rounded border ${
-                            u.is_active === 1
+                            isActive
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-slate-100 text-slate-600 border-slate-300'
                           }`}
                         >
-                          {u.is_active === 1 ? 'Active' : 'Inactive'}
+                          {isActive ? 'Active' : 'Inactive'}
                         </span>
                       </td>
                       <td className="py-3 px-4">
@@ -453,12 +454,12 @@ export function ManageUsersPage() {
                             }
                             onClick={() => handleToggleStatus(u)}
                             className={`px-2.5 py-1.5 text-xs font-medium rounded-md border inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
-                              u.is_active === 1
+                              isActive
                                 ? 'text-amber-800 bg-amber-50 border-amber-200 hover:bg-amber-100'
                                 : 'text-emerald-800 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
                             }`}
                           >
-                            {u.is_active === 1 ? (
+                            {isActive ? (
                               <>
                                 <UserX className="w-3.5 h-3.5" />
                                 <span>Deactivate</span>

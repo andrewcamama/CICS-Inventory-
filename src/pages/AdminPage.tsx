@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { KeyRound, Plus, Trash2, Unlock, UserCheck, UserX } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AboutSystemPage } from './AboutSystemPage';
 
 type AdminTab = 'users' | 'categories' | 'locations' | 'logs' | 'about';
@@ -46,6 +47,8 @@ export function AdminPage() {
   });
   const [resetTarget, setResetTarget] = useState<{ id: number; username: string } | null>(null);
   const [resetPassword, setResetPassword] = useState('');
+  const [deleteUserTarget, setDeleteUserTarget] = useState<any | null>(null);
+  const [deletingUser, setDeletingUser] = useState(false);
 
   const [newCat, setNewCat] = useState({ category_name: '', description: '' });
   const [newLoc, setNewLoc] = useState({
@@ -131,6 +134,26 @@ export function AdminPage() {
       await loadAll();
     } catch (err: any) {
       setError(err?.message || 'Failed to reset password.');
+    }
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteUserTarget) return;
+    setDeletingUser(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await apiRequest(`/api/admin/users/${deleteUserTarget.user_id}`, {
+        method: 'DELETE',
+      });
+      setMessage(`User "${deleteUserTarget.full_name}" (${deleteUserTarget.username}) was deleted.`);
+      setDeleteUserTarget(null);
+      await loadAll();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to delete user.');
+      setDeleteUserTarget(null);
+    } finally {
+      setDeletingUser(false);
     }
   };
 
@@ -332,72 +355,106 @@ export function AdminPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {users.map((u) => (
-                    <tr key={u.user_id}>
-                      <td className="py-3 px-4 font-mono text-xs font-semibold">{u.username}</td>
-                      <td className="py-3 px-4">
-                        <p className="font-medium text-slate-900">{u.full_name}</p>
-                        <p className="text-xs text-slate-500">{u.email || '—'}</p>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-xs">{u.role}</td>
-                      <td className="py-3 px-4 text-xs">
-                        {Number(u.is_active) === 1 ? (
-                          <span className="text-emerald-700 font-semibold">Active</span>
-                        ) : (
-                          <span className="text-red-700 font-semibold">Inactive</span>
-                        )}
-                        {u.locked_until && (
-                          <span className="block text-amber-700">Locked until {u.locked_until}</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 font-mono tabular-nums text-xs text-slate-600">
-                        {u.last_login_at || 'Never'}
-                      </td>
-                      <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => setResetTarget({ id: u.user_id, username: u.username })}
-                          className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded inline-flex items-center gap-1"
-                        >
-                          <KeyRound className="w-3 h-3" />
-                          <span>Reset PW</span>
-                        </button>
-                        {u.locked_until && (
+                  {users.map((u) => {
+                    const isSelf = u.user_id === currentUser?.user_id;
+                    const totalAdmins = users.filter((usr) => usr.role === 'admin').length;
+                    const activeAdmins = users.filter(
+                      (usr) => usr.role === 'admin' && Number(usr.is_active) === 1
+                    ).length;
+                    const isLastAdmin =
+                      u.role === 'admin' &&
+                      (totalAdmins <= 1 || (Number(u.is_active) === 1 && activeAdmins <= 1));
+                    const blockDeactivate =
+                      isSelf || (u.role === 'admin' && Number(u.is_active) === 1 && activeAdmins <= 1);
+                    const blockDelete = isSelf || isLastAdmin;
+
+                    return (
+                      <tr key={u.user_id}>
+                        <td className="py-3 px-4 font-mono text-xs font-semibold">{u.username}</td>
+                        <td className="py-3 px-4">
+                          <p className="font-medium text-slate-900">{u.full_name}</p>
+                          <p className="text-xs text-slate-500">{u.email || '—'}</p>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-xs">{u.role}</td>
+                        <td className="py-3 px-4 text-xs">
+                          {Number(u.is_active) === 1 ? (
+                            <span className="text-emerald-700 font-semibold">Active</span>
+                          ) : (
+                            <span className="text-red-700 font-semibold">Inactive</span>
+                          )}
+                          {u.locked_until && (
+                            <span className="block text-amber-700">Locked until {u.locked_until}</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 font-mono tabular-nums text-xs text-slate-600">
+                          {u.last_login_at || 'Never'}
+                        </td>
+                        <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() => handleUnlockUser(u.user_id)}
-                            className="px-2.5 py-1 text-xs font-medium text-amber-800 bg-amber-100 hover:bg-amber-200 rounded inline-flex items-center gap-1"
+                            onClick={() => setResetTarget({ id: u.user_id, username: u.username })}
+                            className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded inline-flex items-center gap-1"
                           >
-                            <Unlock className="w-3 h-3" />
-                            <span>Unlock</span>
+                            <KeyRound className="w-3 h-3" />
+                            <span>Reset PW</span>
                           </button>
-                        )}
-                        {u.user_id !== currentUser?.user_id && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleUser(u.user_id, u.is_active)}
-                            className={`px-2.5 py-1 text-xs font-medium rounded inline-flex items-center gap-1 ${
-                              Number(u.is_active) === 1
-                                ? 'text-red-700 bg-red-50 hover:bg-red-100'
-                                : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
-                            }`}
-                          >
-                            {Number(u.is_active) === 1 ? (
-                              <>
-                                <UserX className="w-3 h-3" />
-                                <span>Deactivate</span>
-                              </>
-                            ) : (
-                              <>
-                                <UserCheck className="w-3 h-3" />
-                                <span>Activate</span>
-                              </>
-                            )}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                          {u.locked_until && (
+                            <button
+                              type="button"
+                              onClick={() => handleUnlockUser(u.user_id)}
+                              className="px-2.5 py-1 text-xs font-medium text-amber-800 bg-amber-100 hover:bg-amber-200 rounded inline-flex items-center gap-1"
+                            >
+                              <Unlock className="w-3 h-3" />
+                              <span>Unlock</span>
+                            </button>
+                          )}
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              disabled={blockDeactivate}
+                              title={
+                                blockDeactivate
+                                  ? 'Cannot deactivate the last remaining active Admin'
+                                  : undefined
+                              }
+                              onClick={() => handleToggleUser(u.user_id, u.is_active)}
+                              className={`px-2.5 py-1 text-xs font-medium rounded inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed ${
+                                Number(u.is_active) === 1
+                                  ? 'text-amber-800 bg-amber-50 hover:bg-amber-100'
+                                  : 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100'
+                              }`}
+                            >
+                              {Number(u.is_active) === 1 ? (
+                                <>
+                                  <UserX className="w-3 h-3" />
+                                  <span>Deactivate</span>
+                                </>
+                              ) : (
+                                <>
+                                  <UserCheck className="w-3 h-3" />
+                                  <span>Activate</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              disabled={blockDelete}
+                              title={
+                                blockDelete ? 'Cannot delete the last remaining Admin' : undefined
+                              }
+                              onClick={() => setDeleteUserTarget(u)}
+                              className="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Delete</span>
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -597,6 +654,20 @@ export function AdminPage() {
       )}
 
       {tab === 'about' && <AboutSystemPage embedded />}
+
+      <ConfirmDialog
+        open={Boolean(deleteUserTarget)}
+        title="Delete User Account"
+        message={
+          deleteUserTarget
+            ? `Are you sure you want to permanently delete "${deleteUserTarget.full_name}" (${deleteUserTarget.username})? This action cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete User"
+        busy={deletingUser}
+        onConfirm={handleConfirmDeleteUser}
+        onCancel={() => setDeleteUserTarget(null)}
+      />
     </div>
   );
 }

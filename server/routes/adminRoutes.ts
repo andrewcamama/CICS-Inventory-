@@ -305,7 +305,7 @@ router.delete('/users/:id', async (req, res) => {
     if (target.role === 'admin') {
       const totalAdmins = await countAllAdmins();
       const activeAdmins = await countActiveAdmins();
-      if (totalAdmins <= 1 || (target.is_active === 1 && activeAdmins <= 1)) {
+      if (totalAdmins <= 1 || (Number(target.is_active) === 1 && activeAdmins <= 1)) {
         res.status(400).json({ error: 'Cannot delete the last remaining Admin account.' });
         return;
       }
