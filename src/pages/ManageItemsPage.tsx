@@ -6,6 +6,7 @@ import {
   Trash2,
   QrCode,
   Printer,
+  Download,
   CheckCircle2,
   AlertCircle,
   X,
@@ -857,11 +858,19 @@ export function ManageItemsPage() {
                 <p className="text-xs text-slate-500">{qrPreview.location_name}</p>
               </div>
 
-              <div className="w-full flex items-center justify-end gap-2 pt-2">
+              <div className="w-full flex items-center justify-end gap-2 pt-2 flex-wrap">
+                <a
+                  href={qrPreview.qr_image_data}
+                  download={`QR_${qrPreview.property_code}.png`}
+                  className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download PNG</span>
+                </a>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg inline-flex items-center gap-1.5"
+                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print Label</span>
@@ -869,7 +878,7 @@ export function ManageItemsPage() {
                 <button
                   type="button"
                   onClick={() => setQrPreview(null)}
-                  className="px-4 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg"
+                  className="px-4 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg whitespace-nowrap"
                 >
                   Done
                 </button>

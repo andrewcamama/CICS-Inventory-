@@ -12,7 +12,6 @@ import { AdminPage } from './pages/AdminPage';
 import { ManageUsersPage } from './pages/ManageUsersPage';
 import { ManageItemsPage } from './pages/ManageItemsPage';
 import { ImportExportPage } from './pages/ImportExportPage';
-import { AboutSystemPage } from './pages/AboutSystemPage';
 
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -179,7 +178,7 @@ export default function App() {
               path="/about"
               element={
                 <ProtectedRoute roles={['admin']}>
-                  <AboutSystemPage />
+                  <Navigate to="/admin?tab=about" replace />
                 </ProtectedRoute>
               }
             />

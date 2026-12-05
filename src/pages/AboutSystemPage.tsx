@@ -15,7 +15,7 @@ interface AboutInfo {
   tables: TableOverview[];
 }
 
-export function AboutSystemPage() {
+export function AboutSystemPage({ embedded = false }: { embedded?: boolean }) {
   const [info, setInfo] = useState<AboutInfo | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -28,13 +28,15 @@ export function AboutSystemPage() {
 
   return (
     <div className="space-y-6 max-w-4xl">
-      <div>
-        <h2 className="font-display text-2xl font-bold text-slate-900">About This System</h2>
-        <p className="text-sm text-slate-600 mt-1">
-          A plain-language guide to how the CICS Inventory &amp; Asset Tracking System stores records,
-          protects passwords, and controls user access.
-        </p>
-      </div>
+      {!embedded && (
+        <div>
+          <h2 className="font-display text-2xl font-bold text-slate-900">About This System</h2>
+          <p className="text-sm text-slate-600 mt-1">
+            A plain-language guide to how the CICS Inventory &amp; Asset Tracking System stores records,
+            protects passwords, and controls user access.
+          </p>
+        </div>
+      )}
 
       {/* 1. Where Data Is Stored */}
       <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">

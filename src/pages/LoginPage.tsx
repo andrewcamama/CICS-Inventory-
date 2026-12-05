@@ -3,12 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { Lock, LogIn, Shield } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
-const TEST_ACCOUNTS = [
-  { role: 'Admin', username: 'admin', pass: 'Admin@123' },
-  { role: 'Property Custodian', username: 'custodian', pass: 'Custodian@123' },
-  { role: 'Office Staff', username: 'staff1', pass: 'Staff@123' },
-];
-
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -108,29 +102,6 @@ export function LoginPage() {
               <span>{submitting ? 'Validating Credentials...' : 'Sign In'}</span>
             </button>
           </form>
-
-          <div className="mt-6 pt-5 border-t border-slate-200">
-            <p className="text-xs font-medium text-slate-700 mb-2">Default Test Accounts (Click to Fill)</p>
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
-              {TEST_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.username}
-                  type="button"
-                  onClick={() => {
-                    setUsername(acc.username);
-                    setPassword(acc.pass);
-                    setError(null);
-                  }}
-                  className="w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-slate-50 transition-colors"
-                >
-                  <span className="font-medium text-slate-800">{acc.role}</span>
-                  <span className="font-mono text-slate-600">
-                    {acc.username} / {acc.pass}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     </div>

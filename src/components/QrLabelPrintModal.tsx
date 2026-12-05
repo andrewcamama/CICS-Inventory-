@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Printer, X } from 'lucide-react';
+import { Download, Printer, X } from 'lucide-react';
 
 export interface QrLabelData {
   property_id: number;
@@ -106,15 +106,25 @@ export function QrLabelPrintModal({
           <button
             type="button"
             onClick={() => window.print()}
-            className="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors flex items-center justify-center gap-2"
+            className="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <Printer className="w-4 h-4" />
             <span>Print QR Label</span>
           </button>
+          {imgSrc && (
+            <a
+              href={imgSrc}
+              download={`QR_${label.property_code}.png`}
+              className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors flex items-center justify-center gap-2 whitespace-nowrap"
+            >
+              <Download className="w-4 h-4" />
+              <span>Save PNG</span>
+            </a>
+          )}
           <button
             type="button"
             onClick={onPrimaryDone || onClose}
-            className="flex-1 px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+            className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
           >
             {primaryDoneLabel}
           </button>

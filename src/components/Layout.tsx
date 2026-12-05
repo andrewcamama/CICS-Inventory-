@@ -10,7 +10,6 @@ import {
   Users,
   FileSpreadsheet,
   ShieldCheck,
-  Info,
   LogOut,
   Menu,
   X,
@@ -79,12 +78,6 @@ const NAV_ITEMS: NavItem[] = [
     icon: ShieldCheck,
     roles: ['admin'],
   },
-  {
-    to: '/about',
-    label: 'About This System',
-    icon: Info,
-    roles: ['admin'],
-  },
 ];
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -97,7 +90,6 @@ const ROUTE_TITLES: Record<string, string> = {
   '/manage-users': 'CICS Inventory / Manage Users',
   '/import-export': 'CICS Inventory / Import & Export',
   '/admin': 'CICS Inventory / Admin Settings',
-  '/about': 'CICS Inventory / About This System',
 };
 
 const ROLE_LABELS: Record<string, string> = {

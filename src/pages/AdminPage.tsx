@@ -1,11 +1,33 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { KeyRound, Plus, Trash2, Unlock, UserCheck, UserX } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { AboutSystemPage } from './AboutSystemPage';
+
+type AdminTab = 'users' | 'categories' | 'locations' | 'logs' | 'about';
 
 export function AdminPage() {
   const { user: currentUser } = useAuth();
-  const [tab, setTab] = useState<'users' | 'categories' | 'locations' | 'logs'>('users');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const initialTab: AdminTab =
+    rawTab === 'categories' || rawTab === 'locations' || rawTab === 'logs' || rawTab === 'about'
+      ? rawTab
+      : 'users';
+  const [tab, setTab] = useState<AdminTab>(initialTab);
+
+  useEffect(() => {
+    if (
+      rawTab === 'users' ||
+      rawTab === 'categories' ||
+      rawTab === 'locations' ||
+      rawTab === 'logs' ||
+      rawTab === 'about'
+    ) {
+      setTab(rawTab);
+    }
+  }, [rawTab]);
   const [users, setUsers] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [locations, setLocations] = useState<any[]>([]);
@@ -182,13 +204,17 @@ export function AdminPage() {
               ['categories', 'Categories'],
               ['locations', 'Locations'],
               ['logs', 'Audit & Scan Logs'],
+              ['about', 'About This System'],
             ] as const
           ).map(([k, label]) => (
             <button
               key={k}
               type="button"
-              onClick={() => setTab(k)}
-              className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+              onClick={() => {
+                setTab(k);
+                setSearchParams(k === 'users' ? {} : { tab: k });
+              }}
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                 tab === k ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -569,6 +595,8 @@ export function AdminPage() {
           </div>
         </div>
       )}
+
+      {tab === 'about' && <AboutSystemPage embedded />}
     </div>
   );
 }
