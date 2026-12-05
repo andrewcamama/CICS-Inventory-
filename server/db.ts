@@ -260,14 +260,6 @@ async function initSqliteFallback(): Promise<SqliteDatabaseSync> {
 
     const nowStr = toSqlDateTime(new Date());
 
-    const insertUser = db.prepare(
-      'INSERT INTO users (username, password_hash, full_name, email, role, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
-    );
-    const seedUsers: Array<[string, string, string, string, string]> = [["andrew","andrewcute","Andrew Camama (Admin Creator)","andrewcamama@gmail.com","admin"]];
-    for (const [uname, pwd, fname, email, role] of seedUsers) {
-      insertUser.run(uname, hashSeedPassword(pwd), fname, email, role, nowStr, nowStr);
-    }
-
     const insertCat = db.prepare('INSERT INTO categories (category_name, description, created_at) VALUES (?, ?, ?)');
     const seedCategories: Array<[string, string]> = [["Desktop Computers","Laboratory and faculty desktop workstation units"],["Laptops","Portable faculty, research, and loaner laptops"],["Projectors & AV","Classroom projectors, cameras, audio systems, and smart displays"],["Networking Equipment","Managed switches, routers, access points, and cable testers"],["Chairs & Tables","Laboratory chairs, computer tables, office desks, and podiums"],["Laboratory Equipment","Arduino kits, Raspberry Pi sets, robotics, and IoT sensors"],["Printers & Scanners","Laser printers, tank printers, and flatbed document scanners"],["Peripherals & UPS","Monitors, UPS battery backups, external SSDs, and drawing tablets"]];
     for (const [cname, cdesc] of seedCategories) {
@@ -281,33 +273,55 @@ async function initSqliteFallback(): Promise<SqliteDatabaseSync> {
     }
   }
 
+  const userCount = db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number };
+  if (userCount.count === 0) {
+    const nowStr = toSqlDateTime(new Date());
+    const insertUser = db.prepare(
+      'INSERT INTO users (username, password_hash, full_name, email, role, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
+    );
+    const seedUsers: Array<[string, string, string, string, string]> = [["andrew","andrewcute","Andrew Camama (Admin Creator)","andrewcamama@gmail.com","admin"]];
+    for (const [uname, pwd, fname, email, role] of seedUsers) {
+      insertUser.run(uname, hashSeedPassword(pwd), fname, email, role, nowStr, nowStr);
+    }
+  }
+
   return db;
 }
 
 export async function initDatabase(): Promise<'mysql' | 'sqlite'> {
   const host = process.env.DB_HOST?.trim();
-  const useMysql = Boolean(host) && process.env.DB_DRIVER !== 'sqlite';
+  const user = process.env.DB_USER?.trim();
+  const password = process.env.DB_PASSWORD;
+  const database = process.env.DB_NAME?.trim();
+  const hasMysqlSettings = Boolean(host || user || password || database);
+  const useMysql = Boolean(host && user && database && password !== undefined);
+
+  if (hasMysqlSettings && !useMysql) {
+    throw new Error('Set DB_HOST, DB_USER, DB_PASSWORD, and DB_NAME together to use MySQL.');
+  }
 
   if (useMysql) {
+    const pool = mysql.createPool({
+      host,
+      port: Number(process.env.DB_PORT || 3306),
+      user,
+      password,
+      database,
+      waitForConnections: true,
+      connectionLimit: 10,
+      queueLimit: 0,
+      dateStrings: true,
+    });
     try {
-      const pool = mysql.createPool({
-        host,
-        port: Number(process.env.DB_PORT || 3306),
-        user: process.env.DB_USER || 'root',
-        password: process.env.DB_PASSWORD || '',
-        database: process.env.DB_NAME || 'cics_inventory',
-        waitForConnections: true,
-        connectionLimit: 10,
-        queueLimit: 0,
-        dateStrings: true,
-      });
       await pool.query('SELECT 1');
       mysqlPool = pool;
       activeMode = 'mysql';
-      console.log(`[DB] Connected to MySQL (${host}:${process.env.DB_PORT || 3306}/${process.env.DB_NAME || 'cics_inventory'})`);
+      console.log(`[DB] Connected to MySQL (${host}:${process.env.DB_PORT || 3306}/${database})`);
       return 'mysql';
-    } catch (err: any) {
-      console.warn(`[DB] MySQL connection unavailable (${err?.code || err?.message}). Falling back to local embedded SQLite store.`);
+    } catch (err) {
+      await pool.end();
+      console.error('[DB] Unable to connect to the configured MySQL database.', err);
+      throw new Error('Configured MySQL is unavailable; refusing to start with a different database.');
     }
   }
 

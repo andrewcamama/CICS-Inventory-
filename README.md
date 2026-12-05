@@ -16,7 +16,7 @@ Built for CICS Local Area Network (LAN) deployment with role-based access for **
      ```
    - Verify that the database `cics_inventory` is created along with its tables (`users`, `categories`, `locations`, `properties`, `qr_codes`, `property_updates`, `borrowers`, `borrow_transactions`, `scan_logs`, `audit_logs`, `inventory_reports`), views (`v_inventory_summary`, `v_active_borrowings`), and seed records.
 
-> **Note on Sandbox / Offline Preview:** If `DB_HOST` is omitted or MySQL is not reachable at startup, the server automatically initializes a local SQLite database (`data/cics_preview.db`) with the identical schema, views, and seed data so the application remains testable without XAMPP. When running on your CICS XAMPP server, keep `DB_HOST=127.0.0.1` (or your MySQL host) in `.env` so it connects to MySQL via `mysql2`.
+> **Note on Sandbox / Offline Preview:** If all MySQL settings (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`) are omitted, the server initializes a local SQLite database (`data/cics_preview.db`) with the identical schema, views, and seed data. If MySQL settings are provided but the database cannot be reached, startup fails instead of silently switching databases.
 
 ---
 
@@ -62,14 +62,22 @@ npm run dev
 ### Production Build & Start
 ```bash
 npm run build
-NODE_ENV=production npm start
+npm start
 ```
 
-Open `http://localhost:3000` (for local testing) or `https://<YOUR_LAN_IP>:3000` (once LAN HTTPS is enabled below).
+The Express server serves the built frontend and API on `PORT` (default `3000`). Open `http://localhost:3000` (for local testing) or `https://<YOUR_LAN_IP>:3000` (once LAN HTTPS is enabled below).
 
----
+## 4. Deploying on Render
 
-## 4. Finding Your Server's LAN IP Address
+Create a Render **Web Service** for this repository and configure:
+
+- **Build Command:** `npm install && npm run build`
+- **Start Command:** `npm start`
+- **Environment:** `NODE_ENV=production`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` for your MySQL database, plus a strong `JWT_SECRET`.
+
+Initialize a new MySQL database with `cics_inventory_schema.sql` before the first deployment. Do not re-run that schema script against a live database: it drops and recreates its tables. Keep the four `DB_*` values set so the service connects to MySQL; if the connection fails, the service will stop and report the error rather than use local storage. Render supplies `PORT` automatically.
+
+## 5. Finding Your Server's LAN IP Address
 
 - **Windows (Command Prompt / PowerShell):**
   ```cmd
@@ -87,7 +95,7 @@ Open `http://localhost:3000` (for local testing) or `https://<YOUR_LAN_IP>:3000`
 
 ---
 
-## 5. Serving Over HTTPS on the CICS LAN (Required for Mobile Camera QR Scanning)
+## 6. Serving Over HTTPS on the CICS LAN (Required for Mobile Camera QR Scanning)
 
 Modern browsers block `navigator.mediaDevices.getUserMedia` (camera access) on plain HTTP LAN addresses (`http://192.168.x.x`). Serving both the Express API and React frontend over **HTTPS on port 3000** solves this cleanly.
 
@@ -146,7 +154,7 @@ If using `mkcert`, find your CA root certificate path via `mkcert -CAROOT` (the 
 
 ---
 
-## 6. Default Test Accounts
+## 7. Default Test Accounts
 
 | Role | Username | Password | Access Scope |
 | :--- | :--- | :--- | :--- |
@@ -156,7 +164,7 @@ If using `mkcert`, find your CA root certificate path via `mkcert -CAROOT` (the 
 
 ---
 
-## 7. Verification & Test Checklist
+## 8. Verification & Test Checklist
 
 1. **Authentication & Lockout**
    - [ ] Sign in with `admin / Admin@123` → lands on Dashboard; `LOGIN_OK` written to `audit_logs`.

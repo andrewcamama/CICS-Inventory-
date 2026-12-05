@@ -26,12 +26,11 @@ function resolveServerPort(): number {
     }
   }
 
-  // In containerized previews where nginx owns NGINX_PORT (e.g. 8080) and forwards to DEFAULT_APP_PORT (3000)
-  if (process.env.NGINX_PORT && process.env.PORT === process.env.NGINX_PORT) {
-    return Number(process.env.DEFAULT_APP_PORT || 3000);
+  const port = Number(process.env.PORT || 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('PORT must be an integer between 1 and 65535.');
   }
-
-  return Number(process.env.PORT || 3000);
+  return port;
 }
 
 function isAllowedOrigin(origin: string | undefined, requestHost?: string): boolean {
