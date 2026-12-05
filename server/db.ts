@@ -263,7 +263,7 @@ async function initSqliteFallback(): Promise<SqliteDatabaseSync> {
     const insertUser = db.prepare(
       'INSERT INTO users (username, password_hash, full_name, email, role, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
     );
-    const seedUsers: Array<[string, string, string, string, string]> = [["admin","Admin@123","Dr. Amirah Macapagal (College Dean)","dean.cics@msumain.edu.ph","admin"],["asstdean","AsstDean@123","Prof. Nasrudin Marohombsar (Assistant Dean)","asstdean.cics@msumain.edu.ph","admin"],["custodian","Custodian@123","Engr. Hakim Pangandaman (Property Custodian)","custodian@cics.msumain.edu.ph","property_custodian"],["adminstaff1","AdminStaff@123","Johairah Dimaporo (Authorized Admin Staff)","johairah.d@cics.msumain.edu.ph","property_custodian"],["laboic_it1","LabOic@123","Yusoph Ampuan (IT Lab 1-2 In-Charge)","yusoph.a@cics.msumain.edu.ph","staff"],["laboic_net","LabOic@123","Khalid Bansuan (Network Lab In-Charge)","khalid.b@cics.msumain.edu.ph","staff"],["staff1","Staff@123","Sittie Aisah Alonto (Office Staff)","staff1@cics.msumain.edu.ph","staff"],["faculty_cs1","Faculty@123","Dr. Norhanie Dimaampao (CS Faculty)","norhanie.d@cics.msumain.edu.ph","staff"],["faculty_it1","Faculty@123","Prof. Fahad Lucman (IT Faculty)","fahad.l@cics.msumain.edu.ph","staff"],["faculty_is1","Faculty@123","Engr. Rohaima Balindong (IS Faculty)","rohaima.b@cics.msumain.edu.ph","staff"]];
+    const seedUsers: Array<[string, string, string, string, string]> = [["andrew","andrewcute","Andrew Camama (Admin Creator)","andrewcamama@gmail.com","admin"]];
     for (const [uname, pwd, fname, email, role] of seedUsers) {
       insertUser.run(uname, hashSeedPassword(pwd), fname, email, role, nowStr, nowStr);
     }
