@@ -35,15 +35,42 @@ async function suggestNextPropertyCode(): Promise<string> {
   return `CICS-PRP-${String(next).padStart(4, '0')}`;
 }
 
+async function suggestNextBarcodeValue(): Promise<string> {
+  const rows = await db.query<{ barcode_value: string | null }>(
+    `SELECT barcode_value FROM qr_codes WHERE barcode_value IS NOT NULL ORDER BY qr_id DESC LIMIT 50`
+  );
+  let maxNum = 0;
+  for (const r of rows) {
+    if (!r.barcode_value) continue;
+    const match = /(\d+)$/.exec(r.barcode_value.trim());
+    if (match) {
+      const n = Number(match[1]);
+      if (n > maxNum && n < 9000) maxNum = n;
+    }
+  }
+  const allCount = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM properties');
+  let next = Math.max(maxNum + 1, Number(allCount?.cnt || 0) + 1);
+  let candidate = `BC-2026-${String(next).padStart(4, '0')}`;
+  while (
+    await db.queryOne('SELECT qr_id FROM qr_codes WHERE LOWER(barcode_value) = LOWER(?)', [candidate])
+  ) {
+    next++;
+    candidate = `BC-2026-${String(next).padStart(4, '0')}`;
+  }
+  return candidate;
+}
+
 router.get('/meta', authenticate, async (_req, res) => {
   try {
     const categories = await db.query('SELECT * FROM categories ORDER BY category_name ASC');
     const locations = await db.query('SELECT * FROM locations ORDER BY location_name ASC');
     const suggestedCode = await suggestNextPropertyCode();
+    const suggestedBarcode = await suggestNextBarcodeValue();
     res.json({
       categories,
       locations,
       suggested_property_code: suggestedCode,
+      suggested_barcode_value: suggestedBarcode,
       conditions: VALID_CONDITIONS,
       statuses: VALID_STATUSES,
     });
@@ -69,10 +96,10 @@ router.get('/', authenticate, async (req, res) => {
 
     if (search) {
       whereClauses.push(
-        '(p.property_code LIKE ? OR p.property_name LIKE ? OR p.serial_number LIKE ? OR p.brand LIKE ? OR p.model LIKE ? OR p.assigned_personnel LIKE ?)'
+        '(p.property_code LIKE ? OR q.barcode_value LIKE ? OR p.property_name LIKE ? OR p.serial_number LIKE ? OR p.brand LIKE ? OR p.model LIKE ? OR p.assigned_personnel LIKE ?)'
       );
       const pattern = `%${search}%`;
-      params.push(pattern, pattern, pattern, pattern, pattern, pattern);
+      params.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
     }
     if (categoryId && Number.isFinite(categoryId)) {
       whereClauses.push('p.category_id = ?');
@@ -94,7 +121,10 @@ router.get('/', authenticate, async (req, res) => {
     const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
     const countRow = await db.queryOne<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM properties p ${whereSql}`,
+      `SELECT COUNT(*) AS total
+       FROM properties p
+       LEFT JOIN qr_codes q ON q.property_id = p.property_id
+       ${whereSql}`,
       params
     );
 
@@ -321,6 +351,9 @@ router.post('/', authenticate, requireRole('admin', 'property_custodian'), async
     const propertyCode = typeof body.property_code === 'string' && body.property_code.trim()
       ? body.property_code.trim().toUpperCase()
       : await suggestNextPropertyCode();
+    const barcodeValue = typeof body.barcode_value === 'string' && body.barcode_value.trim()
+      ? body.barcode_value.trim()
+      : await suggestNextBarcodeValue();
     const propertyName = typeof body.property_name === 'string' ? body.property_name.trim() : '';
     const description = typeof body.description === 'string' ? body.description.trim() : null;
     const categoryId = Number(body.category_id);
@@ -341,7 +374,7 @@ router.post('/', authenticate, requireRole('admin', 'property_custodian'), async
     const status = VALID_STATUSES.includes(body.property_status) ? body.property_status : 'Available';
 
     if (!propertyName) {
-      res.status(400).json({ error: 'Property name is required.' });
+      res.status(400).json({ error: 'Item name is required.' });
       return;
     }
     if (!Number.isFinite(categoryId) || categoryId <= 0) {
@@ -357,9 +390,18 @@ router.post('/', authenticate, requireRole('admin', 'property_custodian'), async
       return;
     }
 
-    const existing = await db.queryOne('SELECT property_id FROM properties WHERE property_code = ?', [propertyCode]);
+    const existing = await db.queryOne('SELECT property_id FROM properties WHERE UPPER(property_code) = UPPER(?)', [propertyCode]);
     if (existing) {
-      res.status(409).json({ error: `Property code "${propertyCode}" already exists.` });
+      res.status(409).json({ error: `Property ID "${propertyCode}" already exists.` });
+      return;
+    }
+
+    const duplicateBarcode = await db.queryOne(
+      'SELECT qr_id FROM qr_codes WHERE LOWER(barcode_value) = LOWER(?)',
+      [barcodeValue]
+    );
+    if (duplicateBarcode) {
+      res.status(409).json({ error: `Barcode ID "${barcodeValue}" already exists. Please use a unique Barcode ID.` });
       return;
     }
 
@@ -396,7 +438,7 @@ router.post('/', authenticate, requireRole('admin', 'property_custodian'), async
       await tx.execute(
         `INSERT INTO qr_codes (property_id, qr_value, barcode_value, qr_image_data, generated_by, generated_at)
          VALUES (?, ?, ?, ?, ?, ?)`,
-        [insertProp.insertId, propertyCode, serialNumber, qrImageData, req.user!.user_id, nowStr]
+        [insertProp.insertId, propertyCode, barcodeValue, qrImageData, req.user!.user_id, nowStr]
       );
 
       await writeAuditLog(
@@ -406,7 +448,7 @@ router.post('/', authenticate, requireRole('admin', 'property_custodian'), async
           action: 'CREATE_PROPERTY',
           entityType: 'properties',
           entityId: insertProp.insertId,
-          details: `Created ${propertyCode} (${propertyName}) and generated QR code`,
+          details: `Created ${propertyCode} (${propertyName}, Barcode: ${barcodeValue}) and generated QR code`,
           ipAddress: getClientIp(req),
         },
         tx
@@ -440,7 +482,13 @@ router.put('/:id', authenticate, requireRole('admin', 'property_custodian'), asy
       return;
     }
 
-    const existing = await db.queryOne<Record<string, any>>('SELECT * FROM properties WHERE property_id = ?', [id]);
+    const existing = await db.queryOne<Record<string, any>>(
+      `SELECT p.*, q.barcode_value, q.qr_value
+       FROM properties p
+       LEFT JOIN qr_codes q ON q.property_id = p.property_id
+       WHERE p.property_id = ?`,
+      [id]
+    );
     if (!existing) {
       res.status(404).json({ error: 'Property not found.' });
       return;
@@ -449,7 +497,46 @@ router.put('/:id', authenticate, requireRole('admin', 'property_custodian'), asy
     const body = req.body || {};
     const remarks = typeof body.remarks === 'string' && body.remarks.trim() ? body.remarks.trim() : null;
 
+    const nextPropertyCode = body.property_code !== undefined
+      ? String(body.property_code).trim().toUpperCase()
+      : existing.property_code;
+    const nextBarcodeValue = body.barcode_value !== undefined
+      ? String(body.barcode_value).trim()
+      : (existing.barcode_value || null);
+
+    if (!nextPropertyCode) {
+      res.status(400).json({ error: 'Property ID cannot be empty.' });
+      return;
+    }
+    if (body.barcode_value !== undefined && !nextBarcodeValue) {
+      res.status(400).json({ error: 'Barcode ID cannot be empty.' });
+      return;
+    }
+
+    if (nextPropertyCode !== existing.property_code) {
+      const dupPropCode = await db.queryOne(
+        'SELECT property_id FROM properties WHERE UPPER(property_code) = UPPER(?) AND property_id != ?',
+        [nextPropertyCode, id]
+      );
+      if (dupPropCode) {
+        res.status(409).json({ error: `Property ID "${nextPropertyCode}" is already in use.` });
+        return;
+      }
+    }
+
+    if (nextBarcodeValue && nextBarcodeValue !== existing.barcode_value) {
+      const dupBarcode = await db.queryOne(
+        'SELECT qr_id FROM qr_codes WHERE LOWER(barcode_value) = LOWER(?) AND property_id != ?',
+        [nextBarcodeValue, id]
+      );
+      if (dupBarcode) {
+        res.status(409).json({ error: `Barcode ID "${nextBarcodeValue}" already exists. Please use a unique Barcode ID.` });
+        return;
+      }
+    }
+
     const candidate: Record<string, any> = {
+      property_code: nextPropertyCode,
       property_name: body.property_name !== undefined ? String(body.property_name).trim() : existing.property_name,
       description: body.description !== undefined ? (body.description ? String(body.description).trim() : null) : existing.description,
       category_id: body.category_id !== undefined ? Number(body.category_id) : existing.category_id,
@@ -465,7 +552,7 @@ router.put('/:id', authenticate, requireRole('admin', 'property_custodian'), asy
     };
 
     if (!candidate.property_name) {
-      res.status(400).json({ error: 'Property name cannot be empty.' });
+      res.status(400).json({ error: 'Item name cannot be empty.' });
       return;
     }
     if (!VALID_CONDITIONS.includes(candidate.property_condition)) {
@@ -495,20 +582,27 @@ router.put('/:id', authenticate, requireRole('admin', 'property_custodian'), asy
       }
     }
 
-    if (changes.length === 0) {
-      res.json({ message: 'No changes detected.', changes_count: 0, property: existing });
-      return;
+    if (String(existing.barcode_value || '') !== String(nextBarcodeValue || '')) {
+      changes.push({
+        field: 'barcode_value',
+        oldVal: existing.barcode_value || null,
+        newVal: nextBarcodeValue || null,
+      });
     }
 
     const nowStr = toSqlDateTime(new Date());
+    const qrValueToEncode = candidate.property_code;
+    const regeneratedQrImage = await generateQrDataUrl(qrValueToEncode);
+
     await withTransaction(async (tx) => {
       await tx.execute(
         `UPDATE properties
-         SET property_name = ?, description = ?, category_id = ?, brand = ?, model = ?,
+         SET property_code = ?, property_name = ?, description = ?, category_id = ?, brand = ?, model = ?,
              serial_number = ?, acquisition_date = ?, acquisition_cost = ?, location_id = ?,
              assigned_personnel = ?, property_condition = ?, property_status = ?, updated_at = ?
          WHERE property_id = ?`,
         [
+          candidate.property_code,
           candidate.property_name,
           candidate.description,
           candidate.category_id,
@@ -526,11 +620,20 @@ router.put('/:id', authenticate, requireRole('admin', 'property_custodian'), asy
         ]
       );
 
-      if (candidate.serial_number !== existing.serial_number) {
-        await tx.execute('UPDATE qr_codes SET barcode_value = ? WHERE property_id = ?', [
-          candidate.serial_number,
-          id,
-        ]);
+      const existingQr = await tx.queryOne('SELECT qr_id FROM qr_codes WHERE property_id = ?', [id]);
+      if (existingQr) {
+        await tx.execute(
+          `UPDATE qr_codes
+           SET qr_value = ?, barcode_value = ?, qr_image_data = ?, generated_by = ?, generated_at = ?
+           WHERE property_id = ?`,
+          [qrValueToEncode, nextBarcodeValue, regeneratedQrImage, req.user!.user_id, nowStr, id]
+        );
+      } else {
+        await tx.execute(
+          `INSERT INTO qr_codes (property_id, qr_value, barcode_value, qr_image_data, generated_by, generated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [id, qrValueToEncode, nextBarcodeValue, regeneratedQrImage, req.user!.user_id, nowStr]
+        );
       }
 
       for (const ch of changes) {
@@ -548,7 +651,10 @@ router.put('/:id', authenticate, requireRole('admin', 'property_custodian'), asy
           action: 'UPDATE_PROPERTY',
           entityType: 'properties',
           entityId: id,
-          details: `Updated ${existing.property_code}: ${changes.map((c) => c.field).join(', ')}`,
+          details:
+            changes.length > 0
+              ? `Updated ${candidate.property_code}: ${changes.map((c) => c.field).join(', ')} and regenerated QR code`
+              : `Regenerated QR code for ${candidate.property_code}`,
           ipAddress: getClientIp(req),
         },
         tx
@@ -556,7 +662,7 @@ router.put('/:id', authenticate, requireRole('admin', 'property_custodian'), asy
     });
 
     const updated = await db.queryOne(
-      `SELECT p.*, c.category_name, l.location_name, q.qr_value, q.barcode_value
+      `SELECT p.*, c.category_name, l.location_name, q.qr_value, q.barcode_value, q.qr_image_data
        FROM properties p
        INNER JOIN categories c ON c.category_id = p.category_id
        INNER JOIN locations l ON l.location_id = p.location_id
@@ -565,10 +671,65 @@ router.put('/:id', authenticate, requireRole('admin', 'property_custodian'), asy
       [id]
     );
 
-    res.json({ property: updated, changes_count: changes.length });
+    res.json({ property: updated, changes_count: changes.length, qr_regenerated: true });
   } catch (err) {
     console.error('Update property error:', err);
     res.status(500).json({ error: 'Failed to update property record.' });
+  }
+});
+
+router.delete('/:id', authenticate, requireRole('admin', 'property_custodian'), async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: 'Invalid property ID.' });
+      return;
+    }
+
+    const existing = await db.queryOne<{
+      property_id: number;
+      property_code: string;
+      property_name: string;
+      property_status: string;
+    }>('SELECT property_id, property_code, property_name, property_status FROM properties WHERE property_id = ?', [id]);
+
+    if (!existing) {
+      res.status(404).json({ error: 'Item not found.' });
+      return;
+    }
+
+    const activeBorrow = await db.queryOne<{ transaction_id: number }>(
+      "SELECT transaction_id FROM borrow_transactions WHERE property_id = ? AND transaction_status = 'Released' LIMIT 1",
+      [id]
+    );
+
+    if (existing.property_status === 'Borrowed' || activeBorrow) {
+      res.status(409).json({
+        error: `Cannot delete "${existing.property_code}" because it is currently borrowed. Please record its return first.`,
+      });
+      return;
+    }
+
+    await withTransaction(async (tx) => {
+      await tx.execute('DELETE FROM properties WHERE property_id = ?', [id]);
+      await writeAuditLog(
+        {
+          userId: req.user!.user_id,
+          username: req.user!.username,
+          action: 'DELETE_PROPERTY',
+          entityType: 'properties',
+          entityId: id,
+          details: `Deleted item ${existing.property_code} (${existing.property_name})`,
+          ipAddress: getClientIp(req),
+        },
+        tx
+      );
+    });
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Delete property error:', err);
+    res.status(500).json({ error: 'Failed to delete item.' });
   }
 });
 

@@ -9,6 +9,10 @@ import { PropertyMonitoringPage } from './pages/PropertyMonitoringPage';
 import { BorrowingReturningPage } from './pages/BorrowingReturningPage';
 import { InventoryReportsPage } from './pages/InventoryReportsPage';
 import { AdminPage } from './pages/AdminPage';
+import { ManageUsersPage } from './pages/ManageUsersPage';
+import { ManageItemsPage } from './pages/ManageItemsPage';
+import { ImportExportPage } from './pages/ImportExportPage';
+import { AboutSystemPage } from './pages/AboutSystemPage';
 
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -144,6 +148,38 @@ export default function App() {
               element={
                 <ProtectedRoute roles={['admin']}>
                   <AdminPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/manage-users"
+              element={
+                <ProtectedRoute roles={['admin']}>
+                  <ManageUsersPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/manage-items"
+              element={
+                <ProtectedRoute roles={['admin', 'property_custodian']}>
+                  <ManageItemsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/import-export"
+              element={
+                <ProtectedRoute roles={['admin']}>
+                  <ImportExportPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/about"
+              element={
+                <ProtectedRoute roles={['admin']}>
+                  <AboutSystemPage />
                 </ProtectedRoute>
               }
             />

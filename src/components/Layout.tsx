@@ -3,10 +3,14 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Package,
+  Boxes,
   ScanLine,
   ArrowLeftRight,
   FileBarChart2,
+  Users,
+  FileSpreadsheet,
   ShieldCheck,
+  Info,
   LogOut,
   Menu,
   X,
@@ -34,6 +38,12 @@ const NAV_ITEMS: NavItem[] = [
     roles: ['admin', 'property_custodian'],
   },
   {
+    to: '/manage-items',
+    label: 'Manage Items',
+    icon: Boxes,
+    roles: ['admin', 'property_custodian'],
+  },
+  {
     to: '/monitoring',
     label: 'Property Monitoring',
     icon: ScanLine,
@@ -52,9 +62,27 @@ const NAV_ITEMS: NavItem[] = [
     roles: ['admin', 'property_custodian', 'staff'],
   },
   {
+    to: '/manage-users',
+    label: 'Manage Users',
+    icon: Users,
+    roles: ['admin'],
+  },
+  {
+    to: '/import-export',
+    label: 'Import & Export',
+    icon: FileSpreadsheet,
+    roles: ['admin'],
+  },
+  {
     to: '/admin',
     label: 'Admin Settings',
     icon: ShieldCheck,
+    roles: ['admin'],
+  },
+  {
+    to: '/about',
+    label: 'About This System',
+    icon: Info,
     roles: ['admin'],
   },
 ];
@@ -62,10 +90,14 @@ const NAV_ITEMS: NavItem[] = [
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'CICS Inventory / Dashboard',
   '/properties': 'CICS Inventory / Property Management',
+  '/manage-items': 'CICS Inventory / Manage Items',
   '/monitoring': 'CICS Inventory / Property Monitoring',
   '/borrowing': 'CICS Inventory / Borrowing & Returning',
   '/reports': 'CICS Inventory / Inventory Reports',
+  '/manage-users': 'CICS Inventory / Manage Users',
+  '/import-export': 'CICS Inventory / Import & Export',
   '/admin': 'CICS Inventory / Admin Settings',
+  '/about': 'CICS Inventory / About This System',
 };
 
 const ROLE_LABELS: Record<string, string> = {
